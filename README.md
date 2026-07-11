@@ -1,0 +1,148 @@
+# Sorted
+
+Sorted is an interactive, cross-platform (Windows + Linux) desktop app that organizes a messy folder by moving files into subfolders based on their extension - for example, `.pdf` files go into `pdfs/`, `.jpg` files go into `images/`, and so on.
+
+It began as [`cleaner.ps1`](cleaner.ps1), a small PowerShell script that hardcoded a fixed set of `mkdir`/`mv` commands for one folder. `sorted/` is its full reimplementation as a proper desktop app: instead of editing a script to change the rules, you edit them through a UI, save/load them as named "profiles," and can point the app at any directory instead of just the one it happens to sit in.
+
+## What it does and how it works
+
+1. **Pick a directory.** Use the native folder picker to choose which directory to organize.
+2. **Review/edit the sorting rules.** A rules table maps file extensions to target folder names (e.g. `pdf → pdfs`). You can add, edit, delete, or re-sort rules, plus set a fallback folder (for extensions with no rule) and a subdirectory folder (see below).
+3. **Run.** Click **Run**, confirm in the dialog that appears, and the app moves every file in the chosen directory into its mapped subfolder, creating subfolders as needed. A summary dialog reports how many files moved successfully and lists any that failed.
+4. **Undo.** The most recent run can be reversed with **Undo Last Run**, which moves everything back to where it came from. If a destination file was recreated in the meantime, that item is reported as unable to restore rather than silently overwritten.
+5. **View the log.** **View Last Run log** shows exactly what happened (or didn't) on the last run or undo.
+6. **Save/load profiles.** Rule sets are saved as JSON "profiles." A dropdown lists recently used profiles plus a "Browse…" option; **Save**/**Save As…** write the current rules to disk. On first launch, with no profile yet used, the app writes out its built-in defaults as a starting profile and reuses it on every subsequent launch unless you switch profiles.
+
+Some behavior worth mentioning:
+- Sorting only looks at the **top level** of the chosen directory - it does not recurse into subfolders.
+- A folder that is itself one of the rule targets, the fallback folder, or the subdirectory folder is never treated as something to sort - the app skips its own managed output folders.
+- If a move would overwrite an existing file, that file is skipped and reported as a conflict rather than being overwritten.
+
+## Sorting rules
+
+Each rule is an `extension → target folder` mapping (e.g. `png → images`). When you run a sort:
+
+- **Files** are moved based on their extension: the app looks up the file's extension (case-insensitive, dot stripped) in the rule list and moves it into the matching target folder, creating that folder if it doesn't exist yet.
+- **Extensions with no matching rule** go into the **fallback folder** (default: `other`).
+- **Subdirectories** at the top level are left alone by default. If you check **"Sort subdirectories"** before running, top-level folders (other than the app's own managed folders) are swept into a single **subdirectory folder**.
+- **Rules are validated before you can run a sort**: every row needs both an extension and a target folder, and no extension may be mapped twice - invalid rows are highlighted in red with an inline error, and **Run** stays disabled until they're fixed.
+- It's fine for the subdirectory folder to match one of the rules' target folders - both swept subdirectories and that rule's files simply land in the same place.
+
+The built-in default rule set is:
+
+| Extensions | Target folder |
+|---|---|
+| `ppt`, `pptx` | `presentations` |
+| `pdf` | `pdfs` |
+| `png`, `jpg`, `jpeg`, `bmp` | `images` |
+| `doc`, `docx`, `odt`, `txt` | `text` |
+| `xls`, `xlsx` | `spreadsheets` |
+| `mp3`, `wav`, `flac` | `sounds` |
+| `avi`, `wmv`, `mp4` | `videos` |
+| `exe`, `apk`, `msi`, `deb` | `setups` |
+| `rar`, `7z`, `zip`, `tar` | `archives` |
+| `iso`, `mdf` | `disk_images` |
+| `torrent` | `torrents` |
+| *(anything else)* | `other` (fallback) |
+
+All of this is editable at runtime through the rules editor - the table above is just the starting point, not a fixed policy.
+
+## Tech stack
+
+| Concern | Choice | Why |
+|---|---|---|
+| UI framework | [Flet](https://flet.dev) | Pure Python, Material-style widgets, built-in native file/directory picker, packages to a standalone binary via `flet build` for both Windows and Linux. |
+| Config path resolution | [`platformdirs`](https://pypi.org/project/platformdirs/) | Resolves the OS-appropriate location (`%APPDATA%` on Windows, `~/.config` on Linux) for the *recent-profiles index* - the profiles themselves are saved wherever the user chooses. |
+| File moves | `shutil.move` + `pathlib.Path` | `shutil.move` (rather than `os.rename`) works across filesystems/drives, which matters on Windows. |
+| Packaging | `flet build windows` / `flet build linux` | Produces a standalone binary per OS (built separately on each target OS). |
+| Testing | `pytest` | The core logic (`config/`, `core/`) has no Flet imports, so it's fully unit-testable without a UI harness. |
+| Dependency/env management | [`uv`](https://docs.astral.sh/uv/) | `pyproject.toml` + `uv.lock`-managed virtual environment. |
+
+### Project layout
+
+```
+sorted/
+├── pyproject.toml
+├── src/
+│   ├── main.py                    # flet build's required top-level entry shim
+│   └── sorted/
+│       ├── __main__.py            # wires everything together, launches the app
+│       ├── constants.py           # app name, default folder names, default rules
+│       ├── config/
+│       │   ├── models.py          # SortingRule, SortingConfig
+│       │   ├── repository.py      # ConfigRepository - load/save a config as JSON
+│       │   └── profiles.py        # ProfileHistory - tracks recently used profile paths
+│       ├── core/
+│       │   ├── models.py          # MoveOperation
+│       │   ├── sorter.py          # FileSorter - the actual sorting logic
+│       │   └── undo.py            # UndoManager - reverses the last run
+│       └── ui/                    # Flet UI panels (app shell, profile bar, directory
+│                                   # picker, run panel, rules editor, log panel, dialogs)
+└── tests/                         # pytest suite covering config/ and core/
+```
+
+## Running it
+
+From the `sorted/` directory (with [`uv`](https://docs.astral.sh/uv/) installed):
+
+```
+uv sync
+uv run python -m sorted
+```
+
+Run the test suite with:
+
+```
+uv run pytest
+```
+
+## Building it
+
+This is optional - `uv run python -m sorted` is all you need day-to-day. This
+section is for producing a standalone, distributable executable via
+`flet build`, which actually generates a real Flutter project and compiles it
+natively, so it needs more than just Python installed.
+
+### Prerequisites (one-time, per machine)
+
+**Windows:**
+- **Visual Studio Build Tools 2022** with the "Desktop development with C++"
+  workload (the MSVC compiler Flutter's Windows target needs). Either use the
+  [Visual Studio Installer](https://visualstudio.microsoft.com/downloads/) and
+  tick that workload, or install headlessly:
+  ```
+  winget install --id Microsoft.VisualStudio.2022.BuildTools --silent --override "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+  ```
+- **Windows Developer Mode** enabled: Settings → Privacy & Security → For
+  Developers → Developer Mode. Flutter needs this for symlink support when
+  bundling plugins - the build fails with an explicit message telling you to
+  turn it on if it's missing.
+- You do **not** need to install the Flutter SDK yourself - `flet build`
+  downloads and manages its own pinned copy the first time you run it
+  (prompts for confirmation; pass `--yes` to skip the prompt).
+
+**Linux:**
+- `clang`, `cmake`, `ninja-build`, and GTK development libraries
+  (`libgtk-3-dev`) - Flutter's Linux desktop target needs these to compile.
+- Same as Windows: `flet build` manages its own Flutter SDK copy, no manual
+  install needed.
+
+Linux builds must happen on an actual Linux machine - Flutter desktop builds
+are host-platform-specific and can't be cross-compiled from Windows.
+
+### Build
+
+From the `sorted/` directory:
+
+```
+uv run flet build windows   # on Windows
+uv run flet build linux     # on Linux
+```
+
+`flet build` prints the exact output location when it finishes (under
+`build/`).
+
+Known gotcha on Windows: if the build fails with a `UnicodeEncodeError`
+mentioning `charmap`/`●`, that's the CLI's fancy progress display hitting
+a console encoding limitation, not a real build failure - rerun with
+`--no-rich-output` (or set `$env:PYTHONUTF8="1"` first).

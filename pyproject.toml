@@ -1,0 +1,33 @@
+[project]
+name = "sorted"
+version = "0.1.0"
+description = "Interactive, cross-platform file organizer"
+requires-python = ">=3.11"
+dependencies = [
+    "flet>=0.85.3",
+    "flet-desktop>=0.85.3",
+    "platformdirs>=4.0",
+]
+
+[dependency-groups]
+dev = [
+    "flet-cli>=0.85.3",
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sorted"]
+
+[tool.flet]
+product = "Sorted"
+org = "dev.sorted"
+company = "Sorted"
+description = "Interactive, cross-platform file organizer"
+
+[tool.flet.app]
+path = "src"
+
