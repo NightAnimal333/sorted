@@ -6,6 +6,7 @@ Run with no arguments to populate this same directory:
 """
 
 import argparse
+import os
 import random
 from pathlib import Path
 
@@ -18,19 +19,24 @@ UNKNOWN_EXTENSIONS = ["xyz", "foo", "bak", "dat", "tmp", "log", "cfg"]
 ALL_EXTENSIONS = KNOWN_EXTENSIONS + UNKNOWN_EXTENSIONS
 
 
-def generate(target_dir: Path, file_count: int, subdirectory_count: int) -> None:
+def generate(target_dir: Path, file_count: int, subdirectory_count: int, size_kb: int) -> None:
     target_dir.mkdir(parents=True, exist_ok=True)
 
     for index in range(file_count):
         extension = random.choice(ALL_EXTENSIONS)
-        (target_dir / f"test_file_{index:03d}.{extension}").touch()
+        file_path = target_dir / f"test_file_{index:03d}.{extension}"
+        if size_kb > 0:
+            file_path.write_bytes(os.urandom(size_kb * 1024))
+        else:
+            file_path.touch()
 
     for index in range(subdirectory_count):
         (target_dir / f"test_folder_{index}").mkdir(exist_ok=True)
 
+    size_note = f", {size_kb} KB each (~{file_count * size_kb / 1024:.1f} MB total)" if size_kb > 0 else ""
     print(
         f"Created {file_count} files ({len(KNOWN_EXTENSIONS)} known + "
-        f"{len(UNKNOWN_EXTENSIONS)} unknown extensions) and "
+        f"{len(UNKNOWN_EXTENSIONS)} unknown extensions){size_note} and "
         f"{subdirectory_count} subdirectories in {target_dir}"
     )
 
@@ -46,5 +52,10 @@ if __name__ == "__main__":
         "--subdirs", type=int, default=3,
         help="Number of empty subdirectories to create (for testing the subdirectory sweep)",
     )
+    parser.add_argument(
+        "--size-kb", type=int, default=0,
+        help="KB of random data to write to each file (default: 0, i.e. empty/touch). "
+        "Use e.g. 100 to stress-test with realistic file sizes, e.g. --files 400 --size-kb 100.",
+    )
     args = parser.parse_args()
-    generate(args.dir, args.files, args.subdirs)
+    generate(args.dir, args.files, args.subdirs, args.size_kb)

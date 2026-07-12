@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import flet as ft
 
+from sorted import constants
 from sorted.config.models import SortingConfig
 from sorted.config.profiles import ProfileHistory
 from sorted.config.repository import ConfigRepository
+from sorted.core.models import ExcludedEntry, MoveOperation
 from sorted.core.sorter import FileSorter
 from sorted.core.undo import UndoManager
 from sorted.ui import dialogs
@@ -59,7 +62,20 @@ class SortedApp:
         page.add(
             ft.Column(
                 controls=[
-                    self._profile_bar.control,
+                    ft.Row(
+                        controls=[
+                            self._profile_bar.control,
+                            ft.Container(
+                                content=ft.Text(
+                                    f"v{constants.APP_VERSION}",
+                                    size=12,
+                                    color=ft.Colors.GREY_400,
+                                ),
+                                padding=ft.Padding.only(right=16),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
                     ft.Divider(),
                     self._run_panel.control,
                     ft.Divider(),
@@ -79,17 +95,35 @@ class SortedApp:
     def _on_rules_validity_changed(self, is_valid: bool) -> None:
         self._run_panel.set_rules_valid(is_valid)
 
-    def _on_run_clicked(self, directory: Path, move_subdirectories: bool) -> None:
+    async def _on_run_clicked(self, directory: Path, move_subdirectories: bool) -> None:
         config = self._rules_editor.current_config()
-        operations = FileSorter(config).sort(directory, move_subdirectories=move_subdirectories)
+        self._run_panel.start_progress()
+
+        operations: list[MoveOperation | ExcludedEntry] = []
+        for completed, total, operation in FileSorter(config).sort(
+            directory, move_subdirectories=move_subdirectories
+        ):
+            operations.append(operation)
+            self._run_panel.update_progress(completed, total)
+            await asyncio.sleep(0)
+
+        self._run_panel.finish_progress()
         self._undo_manager.record(operations)
         self._log_panel.show_operations(operations)
         self._run_panel.set_undo_enabled(self._undo_manager.can_undo())
         self._run_panel.set_view_log_enabled(bool(self._log_panel.operations))
         dialogs.show_run_summary_dialog(self._page, operations)
 
-    def _on_undo_clicked(self) -> None:
-        results = self._undo_manager.undo()
+    async def _on_undo_clicked(self) -> None:
+        self._run_panel.start_progress()
+
+        results: list[MoveOperation] = []
+        for completed, total, operation in self._undo_manager.undo():
+            results.append(operation)
+            self._run_panel.update_progress(completed, total)
+            await asyncio.sleep(0)
+
+        self._run_panel.finish_progress()
         self._log_panel.show_operations(results)
         self._run_panel.set_undo_enabled(self._undo_manager.can_undo())
         self._run_panel.set_view_log_enabled(bool(self._log_panel.operations))

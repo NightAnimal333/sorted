@@ -4,20 +4,35 @@ from pathlib import Path
 
 import flet as ft
 
-from sorted.core.models import MoveOperation
+from sorted.core.models import ExcludedEntry, MoveOperation
 
 
-def show_run_summary_dialog(page: ft.Page, operations: list[MoveOperation]) -> None:
-    succeeded = [op for op in operations if op.success]
-    failed = [op for op in operations if not op.success]
+def show_run_summary_dialog(page: ft.Page, operations: list[MoveOperation | ExcludedEntry]) -> None:
+    moves = [op for op in operations if isinstance(op, MoveOperation)]
+    excluded = [op for op in operations if isinstance(op, ExcludedEntry)]
+    succeeded = [op for op in moves if op.success]
+    failed = [op for op in moves if not op.success]
 
     content_controls: list[ft.Control] = [
-        ft.Text(value=f"{len(succeeded)} moved successfully, {len(failed)} failed.")
+        ft.Text(
+            value=f"{len(succeeded)} moved successfully, {len(failed)} failed, "
+            f"{len(excluded)} excluded."
+        )
     ]
     if failed:
         content_controls.append(ft.Divider())
         content_controls.extend(
             ft.Text(value=f"• {op.source.name}: {op.error}", size=12) for op in failed
+        )
+    if excluded:
+        content_controls.append(ft.Divider())
+        content_controls.extend(
+            ft.Text(
+                value=f"• {entry.path.name}: excluded ({entry.rule.kind} rule "
+                f"'{entry.rule.value}')",
+                size=12,
+            )
+            for entry in excluded
         )
 
     dialog = ft.AlertDialog(
@@ -40,7 +55,7 @@ def show_conflict_dialog(page: ft.Page, conflicts: list[MoveOperation]) -> None:
     page.show_dialog(dialog)
 
 
-def show_log_dialog(page: ft.Page, operations: list[MoveOperation]) -> None:
+def show_log_dialog(page: ft.Page, operations: list[MoveOperation | ExcludedEntry]) -> None:
     content: ft.Control
     if not operations:
         content = ft.Text(value="No operations recorded yet.")
@@ -59,8 +74,11 @@ def show_log_dialog(page: ft.Page, operations: list[MoveOperation]) -> None:
     page.show_dialog(dialog)
 
 
-def _build_log_entry(operation: MoveOperation) -> ft.Control:
-    if operation.success:
+def _build_log_entry(operation: MoveOperation | ExcludedEntry) -> ft.Control:
+    if isinstance(operation, ExcludedEntry):
+        text = f"{operation.path.name}: excluded ({operation.rule.kind} rule '{operation.rule.value}')"
+        icon = ft.Icon(icon=ft.Icons.BLOCK, color=ft.Colors.GREY)
+    elif operation.success:
         text = f"{operation.source.name} → {operation.destination.parent.name}/"
         icon = ft.Icon(icon=ft.Icons.CHECK_CIRCLE_OUTLINE, color=ft.Colors.GREEN)
     else:
@@ -79,9 +97,9 @@ def show_profile_saved_dialog(page: ft.Page, file_name: str) -> None:
 
 
 def show_run_confirmation_dialog(page: ft.Page, directory: Path, on_confirm) -> None:
-    def handle_confirm(e: ft.ControlEvent) -> None:
+    async def handle_confirm(e: ft.ControlEvent) -> None:
         page.pop_dialog()
-        on_confirm()
+        await on_confirm()
 
     dialog = ft.AlertDialog(
         title=ft.Text(value="Run Sort?"),

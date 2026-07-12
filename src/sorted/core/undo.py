@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import shutil
+from typing import Iterator
 
-from sorted.core.models import MoveOperation
+from sorted.core.models import ExcludedEntry, MoveOperation
 
 
 class UndoManager:
@@ -14,16 +15,29 @@ class UndoManager:
     def __init__(self) -> None:
         self._last_operations: list[MoveOperation] = []
 
-    def record(self, operations: list[MoveOperation]) -> None:
-        self._last_operations = [op for op in operations if op.success]
+    def record(self, operations: list[MoveOperation | ExcludedEntry]) -> None:
+        self._last_operations = [
+            op for op in operations if isinstance(op, MoveOperation) and op.success
+        ]
 
     def can_undo(self) -> bool:
         return bool(self._last_operations)
 
-    def undo(self) -> list[MoveOperation]:
-        results = [self._reverse(op) for op in reversed(self._last_operations)]
-        self._last_operations = []
-        return results
+    def undo(self) -> Iterator[tuple[int, int, MoveOperation]]:
+        """Yields `(completed, total, operation)` once per reversed operation —
+        same shape as `FileSorter.sort()` so the UI can report progress
+        identically for both flows. Must be fully consumed (e.g. via a `for`
+        loop or `list(...)`): the generator only clears the recorded run once
+        exhausted, so a caller that drops it half-iterated leaves `can_undo()`
+        still `True`.
+        """
+        operations = list(reversed(self._last_operations))
+        total = len(operations)
+        try:
+            for index, operation in enumerate(operations, start=1):
+                yield index, total, self._reverse(operation)
+        finally:
+            self._last_operations = []
 
     def _reverse(self, operation: MoveOperation) -> MoveOperation:
         source, destination = operation.destination, operation.source

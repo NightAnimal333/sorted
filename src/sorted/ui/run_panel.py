@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
+from typing import Awaitable, Callable
 
 import flet as ft
 
@@ -16,12 +16,13 @@ class RunPanel:
     def __init__(
         self,
         page: ft.Page,
-        on_run: Callable[[Path, bool], None],
-        on_undo: Callable[[], None],
+        on_run: Callable[[Path, bool], Awaitable[None]],
+        on_undo: Callable[[], Awaitable[None]],
         on_view_log: Callable[[], None],
     ) -> None:
         self._page = page
         self._on_run = on_run
+        self._on_undo = on_undo
         self._has_directory = False
         self._rules_valid = True
 
@@ -46,7 +47,7 @@ class RunPanel:
         self._undo_button = ft.OutlinedButton(
             content="Undo Last Run",
             icon=ft.Icons.UNDO,
-            on_click=lambda e: on_undo(),
+            on_click=self._handle_undo_click,
             disabled=True,
         )
         self._view_log_button = ft.OutlinedButton(
@@ -55,12 +56,14 @@ class RunPanel:
             on_click=lambda e: on_view_log(),
             disabled=True,
         )
+        self._progress_bar = ft.ProgressBar(value=0.0, visible=False)
 
         self._view = ft.Column(
             controls=[
                 self._directory_picker.control,
                 self._move_subdirectories_checkbox,
                 self._error_text,
+                self._progress_bar,
                 ft.Row(
                     controls=[self._run_button, self._undo_button, self._view_log_button],
                     spacing=12,
@@ -85,6 +88,23 @@ class RunPanel:
         self._rules_valid = is_valid
         self._update_run_button_state()
 
+    def start_progress(self) -> None:
+        self._progress_bar.value = 0.0
+        self._progress_bar.visible = True
+        self._run_button.disabled = True
+        self._undo_button.disabled = True
+        self._view_log_button.disabled = True
+        self._view.update()
+
+    def update_progress(self, completed: int, total: int) -> None:
+        self._progress_bar.value = completed / total if total else 1.0
+        self._progress_bar.update()
+
+    def finish_progress(self) -> None:
+        self._progress_bar.visible = False
+        self._update_run_button_state()
+        self._progress_bar.update()
+
     def _handle_directory_selected(self, directory: Path) -> None:
         self._has_directory = True
         self._update_run_button_state()
@@ -94,6 +114,9 @@ class RunPanel:
         self._error_text.visible = not self._rules_valid
         self._run_button.update()
         self._error_text.update()
+
+    async def _handle_undo_click(self, e: ft.ControlEvent) -> None:
+        await self._on_undo()
 
     def _handle_run_click(self, e: ft.ControlEvent) -> None:
         directory = self._directory_picker.selected_directory

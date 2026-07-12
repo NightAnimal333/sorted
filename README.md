@@ -7,16 +7,17 @@ It began as [`cleaner.ps1`](cleaner.ps1), a small PowerShell script that hardcod
 ## What it does and how it works
 
 1. **Pick a directory.** Use the native folder picker to choose which directory to organize.
-2. **Review/edit the sorting rules.** A rules table maps file extensions to target folder names (e.g. `pdf → pdfs`). You can add, edit, delete, or re-sort rules, plus set a fallback folder (for extensions with no rule) and a subdirectory folder (see below).
-3. **Run.** Click **Run**, confirm in the dialog that appears, and the app moves every file in the chosen directory into its mapped subfolder, creating subfolders as needed. A summary dialog reports how many files moved successfully and lists any that failed.
+2. **Review/edit the sorting rules.** A rules table maps file extensions to target folder names (e.g. `pdf → pdfs`). You can add, edit, delete, or re-sort rules, plus set a fallback folder (for extensions with no rule) and a subdirectory folder (see below). A toggle next to the Subdirectory Folder field switches the same panel over to the **exclude rules** view (see below).
+3. **Run.** Click **Run**, confirm in the dialog that appears, and the app moves every file in the chosen directory into its mapped subfolder, creating subfolders as needed. A summary dialog reports how many files moved successfully, how many failed, and how many were excluded (and why).
 4. **Undo.** The most recent run can be reversed with **Undo Last Run**, which moves everything back to where it came from. If a destination file was recreated in the meantime, that item is reported as unable to restore rather than silently overwritten.
 5. **View the log.** **View Last Run log** shows exactly what happened (or didn't) on the last run or undo.
 6. **Save/load profiles.** Rule sets are saved as JSON "profiles." A dropdown lists recently used profiles plus a "Browse…" option; **Save**/**Save As…** write the current rules to disk. On first launch, with no profile yet used, the app writes out its built-in defaults as a starting profile and reuses it on every subsequent launch unless you switch profiles.
 
 Some behavior worth mentioning:
 - Sorting only looks at the **top level** of the chosen directory - it does not recurse into subfolders.
-- A folder that is itself one of the rule targets, the fallback folder, or the subdirectory folder is never treated as something to sort - the app skips its own managed output folders.
+- A folder that is itself one of the rule targets, the fallback folder, or the subdirectory folder is never treated as something to sort - the app skips its own managed output folders silently (they never appear in the summary).
 - If a move would overwrite an existing file, that file is skipped and reported as a conflict rather than being overwritten.
+- Excluded entries (see **Exclude rules** below) are different from managed-folder skips: they're left alone too, but each one is explicitly listed in the run summary so it's clear the app saw it and chose not to touch it.
 
 ## Sorting rules
 
@@ -47,6 +48,18 @@ The built-in default rule set is:
 
 All of this is editable at runtime through the rules editor - the table above is just the starting point, not a fixed policy.
 
+## Exclude rules
+
+Exclude rules let you say "leave this alone" - for a specific extension, an exact filename, or a top-level directory name - so a sort never touches it, no matter what the rules table would otherwise do with it.
+
+- **Toggle between views.** The rules editor panel shows either the rules table or the exclude rules table at a time - never both at once. A button next to the Subdirectory Folder field switches between "Show Exclude Rules" and "Show Rules"; the Add button and its behavior follow whichever view is active, and **Sort by Target Folder** only appears in the rules view (it doesn't apply to excludes).
+- **Each exclude rule has a type and a value**: **Extension**, **Filename**, or **Directory**, picked explicitly from a dropdown per row - there's no guessing whether a plain value like `conf` means an extension or a filename.
+  - **Extension** and **Filename** rules only ever match files; **Directory** rules only ever match top-level folders.
+  - **Filename** and **Directory** matches are exact (case-insensitive); **Extension** matches are compared the same way rule extensions are (case-insensitive, leading dot ignored).
+- **Checked before anything else.** For every top-level entry, Sorted checks the exclude rules first - a match skips the entry entirely (no move, no sweep into the subdirectory folder) before the normal extension-based or subdirectory-sweep logic ever runs.
+- **Validated the same way rules are.** An extension can't be both included by a rule and excluded by an extension-type exclude rule - both the rule row and the exclude row turn red with an error, and **Run** stays disabled until it's resolved. Two identical exclude rules (same type and value) are likewise flagged as duplicates.
+- Exclude rules are saved and loaded as part of a profile, same as the rules table.
+
 ## Tech stack
 
 | Concern | Choice | Why |
@@ -69,11 +82,11 @@ sorted/
 │       ├── __main__.py            # wires everything together, launches the app
 │       ├── constants.py           # app name, default folder names, default rules
 │       ├── config/
-│       │   ├── models.py          # SortingRule, SortingConfig
+│       │   ├── models.py          # SortingRule, ExcludeRule, SortingConfig
 │       │   ├── repository.py      # ConfigRepository - load/save a config as JSON
 │       │   └── profiles.py        # ProfileHistory - tracks recently used profile paths
 │       ├── core/
-│       │   ├── models.py          # MoveOperation
+│       │   ├── models.py          # MoveOperation, ExcludedEntry
 │       │   ├── sorter.py          # FileSorter - the actual sorting logic
 │       │   └── undo.py            # UndoManager - reverses the last run
 │       └── ui/                    # Flet UI panels (app shell, profile bar, directory

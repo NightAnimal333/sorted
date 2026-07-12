@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Iterator
 
 from sorted.config.models import SortingConfig
-from sorted.core.models import MoveOperation
+from sorted.core.models import ExcludedEntry, MoveOperation
 
 
 class FileSorter:
@@ -13,20 +14,31 @@ class FileSorter:
     def __init__(self, config: SortingConfig) -> None:
         self._config = config
 
-    def sort(self, directory: Path, move_subdirectories: bool = False) -> list[MoveOperation]:
+    def sort(
+        self, directory: Path, move_subdirectories: bool = False
+    ) -> Iterator[tuple[int, int, MoveOperation | ExcludedEntry]]:
+        """Yields `(completed, total, operation)` once per processed top-level
+        entry, `completed`/`total` counting position in the listing (so a
+        skipped subdirectory still advances them even though it yields no
+        operation). Callers that just want the operations list can do
+        `[op for _, _, op in sorter.sort(directory)]`.
+        """
         managed_names = self._config.managed_folder_names()
         entries = sorted(directory.iterdir())
+        total = len(entries)
 
-        operations: list[MoveOperation] = []
-        for entry in entries:
-            if entry.is_dir():
+        for index, entry in enumerate(entries, start=1):
+            rule = self._config.matching_exclude_rule(entry)
+            if rule is not None:
+                operation: MoveOperation | ExcludedEntry | None = ExcludedEntry(
+                    path=entry, rule=rule
+                )
+            elif entry.is_dir():
                 operation = self._handle_subdirectory(entry, managed_names, move_subdirectories)
-                if operation is not None:
-                    operations.append(operation)
             else:
-                operations.append(self._handle_file(entry))
-
-        return operations
+                operation = self._handle_file(entry)
+            if operation is not None:
+                yield index, total, operation
 
     def _handle_file(self, file_path: Path) -> MoveOperation:
         target_folder = self._config.folder_for(file_path.suffix)
