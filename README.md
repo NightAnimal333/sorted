@@ -4,6 +4,8 @@ Sorted is an interactive, cross-platform (Windows + Linux) desktop app that orga
 
 It began as [`cleaner.ps1`](cleaner.ps1), a small PowerShell script that hardcoded a fixed set of `mkdir`/`mv` commands for one folder. `sorted/` is its full reimplementation as a proper desktop app: instead of editing a script to change the rules, you edit them through a UI, save/load them as named "profiles," and can point the app at any directory instead of just the one it happens to sit in.
 
+<img width="1259" height="710" alt="image" src="https://github.com/user-attachments/assets/8e0a85eb-d165-46e0-ae47-4688c0d1b217" />
+
 ## What it does and how it works
 
 1. **Pick a directory.** Use the native folder picker to choose which directory to organize.
