@@ -4,14 +4,14 @@ version = "0.1.0"
 description = "Interactive, cross-platform file organizer"
 requires-python = ">=3.11"
 dependencies = [
-    "flet>=0.85.3",
-    "flet-desktop>=0.85.3",
+    "flet==0.86.0.dev2",
+    "flet-desktop==0.86.0.dev2",
     "platformdirs>=4.0",
 ]
 
 [dependency-groups]
 dev = [
-    "flet-cli>=0.85.3",
+    "flet-cli==0.86.0.dev2",
     "pytest>=8.0",
 ]
 

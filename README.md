@@ -142,7 +142,19 @@ uv run flet build linux     # on Linux
 `flet build` prints the exact output location when it finishes (under
 `build/`).
 
-Known gotcha on Windows: if the build fails with a `UnicodeEncodeError`
-mentioning `charmap`/`●`, that's the CLI's fancy progress display hitting
-a console encoding limitation, not a real build failure - rerun with
-`--no-rich-output` (or set `$env:PYTHONUTF8="1"` first).
+Known gotchas on Windows:
+
+- If the build fails with a `UnicodeEncodeError` mentioning `charmap`/`●`,
+  that's the CLI's fancy progress display hitting a console encoding
+  limitation, not a real build failure - rerun with `--no-rich-output` (or set
+  `$env:PYTHONUTF8="1"` first).
+- If it fails with `file INSTALL cannot find "C:/WINDOWS/System32/vcruntime140_1.dll"`,
+  that's [a known upstream bug](https://github.com/flet-dev/flet/issues/6436):
+  the 32-bit CMake bundled inside VS Build Tools gets WOW64-redirected to
+  `SysWOW64` instead of the real (64-bit) `System32`, where that file doesn't
+  exist for 32-bit processes. Fixed in `serious_python` 4.3.0
+  ([flet-dev/serious-python#227](https://github.com/flet-dev/serious-python/pull/227)) -
+  make sure `flet`/`flet-desktop`/`flet-cli` are on a version that pulls that
+  in (`0.86.0.dev2` or later at time of writing; check for a stable `0.86.x`+
+  release by then). `--clear-cache` alone does **not** fix this - it's not a
+  stale-cache issue.
