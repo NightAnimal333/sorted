@@ -62,12 +62,28 @@ Exclude rules let you say "leave this alone" - for a specific extension, an exac
 - **Validated the same way rules are.** An extension can't be both included by a rule and excluded by an extension-type exclude rule - both the rule row and the exclude row turn red with an error, and **Run** stays disabled until it's resolved. Two identical exclude rules (same type and value) are likewise flagged as duplicates.
 - Exclude rules are saved and loaded as part of a profile, same as the rules table.
 
+## Where profiles are stored
+
+Saved profiles themselves (the JSON rule files) live wherever *you* choose via **Save**/**Save As…** - there's no fixed location for them.
+
+The app also keeps two small files of its own in an OS-specific, per-app config directory resolved by [`platformdirs`](https://pypi.org/project/platformdirs/):
+
+- `recent_profiles.json` - the list of paths behind the profile dropdown.
+- `default_profile.json` - the built-in default rules, written out the first time the app launches with no profile history yet, and reused on every subsequent launch until you switch profiles.
+
+That directory is:
+
+- **Windows:** `%LOCALAPPDATA%\Sorted\Sorted\` - e.g. `C:\Users\<you>\AppData\Local\Sorted\Sorted\`. It's nested twice (`Sorted\Sorted`) because `platformdirs` uses the app name as the app-author too when none is given, and it's under `Local`, not `Roaming`, app data.
+- **Linux:** `~/.config/Sorted/` (or `$XDG_CONFIG_HOME/Sorted/` if that variable is set).
+
+If a profile listed in `recent_profiles.json` is deleted from disk, the app detects that on startup, shows a "Profiles not found" dialog listing the missing paths, and removes them from the recents list.
+
 ## Tech stack
 
 | Concern | Choice | Why |
 |---|---|---|
 | UI framework | [Flet](https://flet.dev) | Pure Python, Material-style widgets, built-in native file/directory picker, packages to a standalone binary via `flet build` for both Windows and Linux. |
-| Config path resolution | [`platformdirs`](https://pypi.org/project/platformdirs/) | Resolves the OS-appropriate location (`%APPDATA%` on Windows, `~/.config` on Linux) for the *recent-profiles index* - the profiles themselves are saved wherever the user chooses. |
+| Config path resolution | [`platformdirs`](https://pypi.org/project/platformdirs/) | Resolves the OS-appropriate per-app config directory (see [Where profiles are stored](#where-profiles-are-stored)) for the *recent-profiles index* and default profile - the profiles themselves are saved wherever the user chooses. |
 | File moves | `shutil.move` + `pathlib.Path` | `shutil.move` (rather than `os.rename`) works across filesystems/drives, which matters on Windows. |
 | Packaging | `flet build windows` / `flet build linux` | Produces a standalone binary per OS (built separately on each target OS). |
 | Testing | `pytest` | The core logic (`config/`, `core/`) has no Flet imports, so it's fully unit-testable without a UI harness. |

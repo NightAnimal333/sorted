@@ -33,3 +33,31 @@ def test_add_moves_existing_entry_to_front_without_duplicating(tmp_path):
     history.add(first)
 
     assert history.recent_paths() == [first, second]
+
+
+def test_prune_missing_removes_and_returns_nonexistent_paths(tmp_path):
+    index_path = tmp_path / "recent_profiles.json"
+    present = tmp_path / "present.json"
+    present.write_text("{}", encoding="utf-8")
+    missing = tmp_path / "missing.json"
+
+    history = ProfileHistory(index_path=index_path)
+    history.add(missing)
+    history.add(present)
+
+    removed = history.prune_missing()
+
+    assert removed == [missing]
+    assert history.recent_paths() == [present]
+
+
+def test_prune_missing_returns_empty_list_when_nothing_missing(tmp_path):
+    index_path = tmp_path / "recent_profiles.json"
+    present = tmp_path / "present.json"
+    present.write_text("{}", encoding="utf-8")
+
+    history = ProfileHistory(index_path=index_path)
+    history.add(present)
+
+    assert history.prune_missing() == []
+    assert history.recent_paths() == [present]

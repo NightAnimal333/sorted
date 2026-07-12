@@ -84,9 +84,13 @@ class ProfileBar:
             self._load(Path(self._dropdown.value))
 
     def _load(self, path: Path) -> None:
-        config = (
-            self._repository.load(path) if path.exists() else self._repository.default_config()
-        )
+        if not path.exists():
+            missing = self._profile_history.prune_missing()
+            dialogs.show_missing_profiles_dialog(self._page, missing)
+            self._refresh_options()
+            return
+
+        config = self._repository.load(path)
         self._profile_history.add(path)
         self._current_path = path
         self._on_profile_loaded(config, path)

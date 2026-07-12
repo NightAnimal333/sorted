@@ -31,8 +31,19 @@ class ProfileHistory:
     def add(self, path: Path) -> None:
         remaining = [p for p in self.recent_paths() if p != path]
         updated = [path, *remaining]
+        self._write(updated)
+
+    def prune_missing(self) -> list[Path]:
+        """Drop recent paths that no longer exist on disk. Returns the ones removed."""
+        paths = self.recent_paths()
+        missing = [p for p in paths if not p.exists()]
+        if missing:
+            self._write([p for p in paths if p.exists()])
+        return missing
+
+    def _write(self, paths: list[Path]) -> None:
         self._index_path.parent.mkdir(parents=True, exist_ok=True)
         self._index_path.write_text(
-            json.dumps({"recent": [str(p) for p in updated]}, indent=2),
+            json.dumps({"recent": [str(p) for p in paths]}, indent=2),
             encoding="utf-8",
         )

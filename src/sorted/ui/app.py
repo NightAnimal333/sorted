@@ -34,6 +34,7 @@ class SortedApp:
         self._profile_history = profile_history
         self._undo_manager = undo_manager
 
+        missing_profiles = profile_history.prune_missing()
         config, path = repository.resolve_startup_config(profile_history)
 
         self._rules_editor = RulesEditorPanel(
@@ -88,6 +89,9 @@ class SortedApp:
         self._rules_editor.load_config(config)
         self._profile_bar.set_active_profile(path)
         self._run_panel.set_undo_enabled(self._undo_manager.can_undo())
+
+        if missing_profiles:
+            dialogs.show_missing_profiles_dialog(page, missing_profiles)
 
     def _on_profile_loaded(self, config: SortingConfig, path: Path) -> None:
         self._rules_editor.load_config(config)

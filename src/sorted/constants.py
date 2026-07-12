@@ -1,5 +1,5 @@
 APP_NAME = "Sorted"
-APP_VERSION = "1.1.0"  # keep in sync with the `version` field in pyproject.toml
+APP_VERSION = "1.1.1"  # keep in sync with the `version` field in pyproject.toml
 
 DEFAULT_FALLBACK_FOLDER = "other"
 DEFAULT_SUBDIRECTORY_FOLDER = "folders"

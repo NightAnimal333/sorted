@@ -96,6 +96,19 @@ def show_profile_saved_dialog(page: ft.Page, file_name: str) -> None:
     page.show_dialog(dialog)
 
 
+def show_missing_profiles_dialog(page: ft.Page, missing_paths: list[Path]) -> None:
+    dialog = ft.AlertDialog(
+        title=ft.Text(value="Profiles not found"),
+        content=ft.Column(
+            controls=[ft.Text(value=f"• {p}", size=12) for p in missing_paths],
+            tight=True,
+            scroll=ft.ScrollMode.AUTO,
+        ),
+        actions=[ft.TextButton(content="OK", on_click=lambda e: page.pop_dialog())],
+    )
+    page.show_dialog(dialog)
+
+
 def show_run_confirmation_dialog(page: ft.Page, directory: Path, on_confirm) -> None:
     async def handle_confirm(e: ft.ControlEvent) -> None:
         page.pop_dialog()
